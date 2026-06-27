@@ -51,7 +51,6 @@ enum class PlayerIcon : uint8_t {
 	NewManaShield = 26,
 	Agony = 27,
 	Powerless = 28,
-	MonksVirtueBonus = 29,
 
 	// Must always be the last
 	Count
