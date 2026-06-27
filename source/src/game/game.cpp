@@ -7524,17 +7524,14 @@ void Game::applyWheelOfDestinyHealing(CombatDamage &damage, const std::shared_pt
 		}
 
 		// Vocation Adjustment: Battle Healing now boosts the player's own spell/rune healing by +10%,
-		// tripled to +30% while wearing a shield. Gated to spell/rune heals via instantSpellName
-		// so potions, Mana-Buffer / Gift-of-Life survive-heals and the healingLink echo are not boosted.
-		if ((!damage.instantSpellName.empty() || !damage.runeSpellName.empty()) && attackerPlayer->wheel()->getInstant("Battle Healing")) {
+		// tripled to +30% while wearing a shield (gated to real heals via ORIGIN_SPELL so the x8
+		// Mana-Buffer / Gift-of-Life survive-heals and the healingLink echo are not boosted).
+		if (damage.origin == ORIGIN_SPELL && attackerPlayer->wheel()->getInstant("Battle Healing")) {
 			const double battleHealingFactor = attackerPlayer->hasRealShield() ? 1.30 : 1.10;
-			const int32_t primaryBeforeBattleHeal = damage.primary.value;
 			damage.primary.value = static_cast<int32_t>(std::round(damage.primary.value * battleHealingFactor));
-			const int32_t secondaryBeforeBattleHeal = damage.secondary.value;
 			if (damage.secondary.value != 0) {
 				damage.secondary.value = static_cast<int32_t>(std::round(damage.secondary.value * battleHealingFactor));
 			}
-			g_logger().debug("[Battle Healing] Player: {}, Factor: {}, Primary: {} -> {}, Secondary: {} -> {}", attackerPlayer->getName(), battleHealingFactor, primaryBeforeBattleHeal, damage.primary.value, secondaryBeforeBattleHeal, damage.secondary.value);
 		}
 
 		if (damage.healingLink > 0) {
@@ -7669,19 +7666,18 @@ int32_t Game::applyHealthChange(const CombatDamage &damage, const std::shared_pt
 			const int32_t overkill = (damage.primary.value + damage.secondary.value) - targetHealth + 1;
 			const bool taxReady = targetPlayer->getManaBufferTaxTime() <= OTSYS_TIME();
 			const int32_t manaCost = overkill * 8 + (taxReady ? static_cast<int32_t>(targetPlayer->getMaxMana() * 0.25) : 0);
-			if (manaCost > 0 && targetPlayer->getMana() >= static_cast<uint32_t>(manaCost)) {
+			if (manaCost > 0 && targetPlayer->getMana() >= manaCost) {
 				CombatDamage manaDrain;
-				manaDrain.origin = ORIGIN_NONE;
-				manaDrain.primary.value = -manaCost;
+				manaDrain.primary.value = manaCost;
 				manaDrain.primary.type = COMBAT_MANADRAIN;
-				if (g_game().combatChangeMana(targetPlayer, targetPlayer, manaDrain)) {
-					if (taxReady) {
-						targetPlayer->setManaBufferTaxTime(OTSYS_TIME() + 2000);
-					}
-					// Flag the survive; combatChangeHealth then clamps the drained damage to leave exactly 1 HP.
-					// (A survive-heal of `overkill` overshot to ~overkill HP and broke at the max-health cap.)
-					targetPlayer->setManaBufferSurvived(true);
+				g_game().combatChangeMana(targetPlayer, targetPlayer, manaDrain);
+
+				if (taxReady) {
+					targetPlayer->setManaBufferTaxTime(OTSYS_TIME() + 2000);
 				}
+				// Flag the survive; combatChangeHealth then clamps the drained damage to leave exactly 1 HP.
+				// (A survive-heal of `overkill` overshot to ~overkill HP and broke at the max-health cap.)
+				targetPlayer->setManaBufferSurvived(true);
 			}
 		}
 	}
